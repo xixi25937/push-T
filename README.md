@@ -104,7 +104,28 @@ export VDM_MODEL="your-vision-model"
 
 ---
 
-## 5. 常用运行命令
+## 5. 代表性实验输出与可视化演示（`demos/` & `reports/metrics/`）
+
+以下精选 9 组关键对比轨迹（含初始帧 `before.png`、终局帧 `after.png` 与完整 `.mp4` 录像），直观展示从特权基线、无特权裸跑、自动技能库、并行集成到 ENPIRE 闭环进化的能力演进：
+
+| 对比维度 | 实验组 & Seed | 终局指标 | 初始画面 (`before`) | 终局画面 (`after`) | 完整录像 |
+| :--- | :--- | :--- | :---: | :---: | :---: |
+| **特权基线完美对齐** | V4 Privileged `seed 3` | **PASS `1.0000`** | <img src="demos/v4_privileged_seed3_perfect/before.png" width="160"> | <img src="demos/v4_privileged_seed3_perfect/after.png" width="160"> | [episode.mp4](demos/v4_privileged_seed3_perfect/episode.mp4) |
+| **技能库加速比** | V5 无技能 `seed 11` | FAIL `0.1527` (`8t`, `1066.6s`) | <img src="demos/ablation_seed11_v5_fail/before.png" width="160"> | <img src="demos/ablation_seed11_v5_fail/after.png" width="160"> | [episode.mp4](demos/ablation_seed11_v5_fail/episode.mp4) |
+| **技能库加速比** | V6 技能库 v1 `seed 11` | **PASS `0.9261`** (`2t`, `56.9s`) | <img src="demos/ablation_seed11_v6_pass/before.png" width="160"> | <img src="demos/ablation_seed11_v6_pass/after.png" width="160"> | [episode.mp4](demos/ablation_seed11_v6_pass/episode.mp4) |
+| **难例攻克** | V6 技能库 v1 `seed 16` | FAIL `0.1467`（远端极限卡位） | <img src="demos/ablation_seed16_v6_fail/before.png" width="160"> | <img src="demos/ablation_seed16_v6_fail/after.png" width="160"> | [episode.mp4](demos/ablation_seed16_v6_fail/episode.mp4) |
+| **难例攻克** | V7 `K=3` 并行集成 `seed 16` | **PASS `0.9479`** (`6t`) | <img src="demos/ablation_seed16_v7_ensemble_pass/before.png" width="160"> | <img src="demos/ablation_seed16_v7_ensemble_pass/after.png" width="160"> | [episode.mp4](demos/ablation_seed16_v7_ensemble_pass/episode.mp4) |
+| **难例攻克** | V8 失败反思 v2 `seed 16` | **PASS `0.9261`**（单模攻克） | <img src="demos/ablation_seed16_v8_evolved_pass/before.png" width="160"> | <img src="demos/ablation_seed16_v8_evolved_pass/after.png" width="160"> | [episode.mp4](demos/ablation_seed16_v8_evolved_pass/episode.mp4) |
+| **全新盲测高光** | V6 技能库 v1 `seed 24` | **PASS `0.9879`** (`6t`) | <img src="demos/unseen_seed24_v6_0988/before.png" width="160"> | <img src="demos/unseen_seed24_v6_0988/after.png" width="160"> | [episode.mp4](demos/unseen_seed24_v6_0988/episode.mp4) |
+| **全新盲测高光** | V8-ENPIRE `seed 21` | **PASS `0.9539`** (`3t`, `107.9s`, **2.2x** 提速) | <img src="demos/unseen_seed21_v8_enpire_3turns/before.png" width="160"> | <img src="demos/unseen_seed21_v8_enpire_3turns/after.png" width="160"> | [episode.mp4](demos/unseen_seed21_v8_enpire_3turns/episode.mp4) |
+| **全新盲测高光** | V8-ENPIRE `seed 22` (`-171.7°`) | **PASS `0.9552`** (`6t`) | <img src="demos/unseen_seed22_v8_enpire_172deg/before.png" width="160"> | <img src="demos/unseen_seed22_v8_enpire_172deg/after.png" width="160"> | [episode.mp4](demos/unseen_seed22_v8_enpire_172deg/episode.mp4) |
+
+### 原始汇总指标数据（已脱敏，[reports/metrics/](reports/metrics/)）
+- [v4_privileged_10seeds.json](reports/metrics/v4_privileged_10seeds.json) · [v5_no_skills_5seeds.json](reports/metrics/v5_no_skills_5seeds.json) · [v6_skills_v1_5seeds.json](reports/metrics/v6_skills_v1_5seeds.json) · [v7_ensemble_k3_5seeds.json](reports/metrics/v7_ensemble_k3_5seeds.json) · [v8_evolved_v2_5seeds.json](reports/metrics/v8_evolved_v2_5seeds.json) · [unseen_21_25_v6_v1.json](reports/metrics/unseen_21_25_v6_v1.json) · [unseen_21_25_v8_enpire.json](reports/metrics/unseen_21_25_v8_enpire.json)
+
+---
+
+## 6. 常用运行命令
 
 ```bash
 # 1. CaP-Gym 冒烟与碰撞检查
