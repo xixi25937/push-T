@@ -1,0 +1,68 @@
+[
+  {
+    "iter": 0,
+    "status": "BASELINE",
+    "hypothesis": "Base skill_library.py",
+    "success_count": 13,
+    "total": 20,
+    "mean_overlap": 0.8828,
+    "mean_steps": 517.0,
+    "false_aligned_count": 4,
+    "error_count": 0,
+    "reason": "Initial baseline"
+  },
+  {
+    "iter": 1,
+    "status": "REVERT",
+    "hypothesis": "Tighten final alignment to 0.003 m / 0.022 rad and add stall detection + a precision pass so the four borderline false-aligned seeds (overlap 0.888-0.899 that exited early at loose 0.005/0.035 tolerances) get squeezed over the 0.90 threshold; also broader contact detection and standoff clamp-guard for stalled seeds.",
+    "success_count": 12,
+    "total": 20,
+    "mean_overlap": 0.863,
+    "mean_steps": 760.6,
+    "false_aligned_count": 1,
+    "error_count": 0,
+    "reason": "REVERT: success 12/20 < 13/20 (improved=[1, 6, 20], regressed=[2, 5, 8, 9, 10, 11, 15, 19])"
+  },
+  {
+    "iter": 2,
+    "status": "INVALID",
+    "hypothesis": "Add a tightly gated post-alignment micro-push that only acts on borderline aligned cases with residual center distance > 2 mm, so early exits get a small extra translation toward the goal without globally tightening exit tolerances.",
+    "reason": "Validation error: invalid syntax (<unknown>, line 434)"
+  },
+  {
+    "iter": 3,
+    "status": "KEEP",
+    "hypothesis": "Add a tightly gated post-alignment micro-polish for near-goal residual center and small yaw error, leaving the working coarse tolerances and steering unchanged.",
+    "success_count": 15,
+    "total": 20,
+    "mean_overlap": 0.8902,
+    "mean_steps": 666.5,
+    "false_aligned_count": 0,
+    "error_count": 0,
+    "reason": "KEEP: success 13->15, mean_ov 0.8828->0.8902 (improved=[1, 4, 6, 7, 8, 15, 20], regressed=[3, 9, 19])"
+  },
+  {
+    "iter": 4,
+    "status": "REVERT",
+    "hypothesis": "Extend final recovery only for not-yet-aligned near-goal residuals with a bounded yaw settle plus a no-contact alternate approach retry, leaving coarse working phases untouched.",
+    "success_count": 15,
+    "total": 20,
+    "mean_overlap": 0.8902,
+    "mean_steps": 667.2,
+    "false_aligned_count": 0,
+    "error_count": 0,
+    "reason": "REVERT: no sufficient gain (mean_ov 0.8902->0.8902, steps 666.5->667.2) (improved=[], regressed=[])"
+  },
+  {
+    "iter": 5,
+    "status": "REVERT",
+    "hypothesis": "Add a cheap low-z repeated lever-push yaw settle (retract-and-repush without lifting between strokes) that fires as soon as the block center is near the goal but residual yaw exceeds 0.036 rad, plus widen the workspace clamp to the true reachable bounds, to convert the yaw-limited near-miss seeds (dyaw 0.04-0.10 -> overlap 0.86-0.89) while leaving all working coarse phases, overshoot stops and micro-polish untouched.",
+    "success_count": 13,
+    "total": 20,
+    "mean_overlap": 0.8766,
+    "mean_steps": 694.0,
+    "false_aligned_count": 0,
+    "error_count": 0,
+    "reason": "REVERT: success 13/20 < 15/20 (improved=[9], regressed=[1, 5, 8, 14])"
+  }
+]
