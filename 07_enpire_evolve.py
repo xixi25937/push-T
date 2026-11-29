@@ -68,6 +68,8 @@ def evaluate_skill_library(
     try:
         globs = compile_skills.load_skill_globals(code, env)
         align_fn = globs["align_block_to_goal"]
+        fine_fn = globs["fine_align_block"]
+        err_fn = globs["get_pose_error"]
         for s in dev_seeds:
             env.reset(seed=s)
             ov0 = float(env._progress()["overlap"])
@@ -76,7 +78,18 @@ def evaluate_skill_library(
                 for t in range(1, max_turns + 1):
                     turns_used = t
                     env.max_sim_steps = min(total_steps, env.sim_steps + steps_per_turn)
-                    out = align_fn()
+                    if t == 1:
+                        align_fn()
+                    else:
+                        cur = err_fn()
+                        if isinstance(cur, dict) and cur.get("aligned"):
+                            err = cur
+                            break
+                        if isinstance(cur, dict) and cur.get("dist", 1.0) <= 0.035 and abs(cur.get("dyaw", 1.0)) <= 0.30:
+                            fine_fn()
+                        else:
+                            align_fn()
+                    out = err_fn()
                     err = out if isinstance(out, dict) else {}
                     if err.get("aligned"):
                         break
@@ -153,6 +166,8 @@ def should_keep(cand: dict, best: dict) -> tuple[bool, str]:
         return True, f"KEEP: same success ({cand['success_count']}), mean_ov +{cand['mean_overlap'] - best['mean_overlap']:.4f} {tag}"
     if cand["mean_overlap"] >= best["mean_overlap"] - 0.001 and cand["mean_steps"] < best["mean_steps"] * 0.90:
         return True, f"KEEP: same success, steps {best['mean_steps']:.1f}->{cand['mean_steps']:.1f} {tag}"
+    if cand["mean_overlap"] >= best["mean_overlap"] - 0.001 and cand["false_aligned_count"] < best["false_aligned_count"]:
+        return True, f"KEEP: same success, false_aligned {best['false_aligned_count']}->{cand['false_aligned_count']} {tag}"
     return False, f"REVERT: no sufficient gain (mean_ov {best['mean_overlap']:.4f}->{cand['mean_overlap']:.4f}, steps {best['mean_steps']:.1f}->{cand['mean_steps']:.1f}) {tag}"
 
 
@@ -230,6 +245,11 @@ def run_enpire(
             "remaining failure, false-aligned, or slow-step bottlenecks in the scoreboard below.\n"
             "- DO NOT rewrite working functions from scratch or remove working overshoot/zero-crossing stops, dynamic "
             "yaw steering, or small micro-steps + back-off before lifting!\n"
+            "- Do NOT create a separate private polish loop that only runs inside align_block_to_goal(). Merge all "
+            "precision/micro-polish improvements directly into fine_align_block() (called by align_block_to_goal()), "
+            "and put tighter stopping criteria / pure-geometry est_iou directly inside get_pose_error().\n"
+            "- Rollout evaluation mirrors real agent usage: Turn 1 calls align_block_to_goal(), Turns 2+ call "
+            "fine_align_block() directly when dist <= 0.035 and |dyaw| <= 0.30, and early stopping checks get_pose_error()['aligned'].\n"
             "- Keep all 6 required public function names: get_pose_error, safe_approach, rotate_block_to_goal, "
             "push_block_toward_goal, fine_align_block, align_block_to_goal.\n"
             "- Public signatures MUST use numeric literal defaults (e.g., z_push=0.020, z_safe=0.110), NEVER module "

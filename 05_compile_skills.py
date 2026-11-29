@@ -34,6 +34,7 @@ def extract_skill_doc(code: str) -> tuple[list[str], str]:
 
 def validate_skill_code(code: str) -> list[str]:
     """Verify synthesized skills are valid, unprivileged-safe Python helpers."""
+    cap_gym.validate_agent_code(code, privileged=False)
     tree = ast.parse(code)
     for node in tree.body:
         if isinstance(node, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.Assign, ast.AnnAssign)):
@@ -43,15 +44,7 @@ def validate_skill_code(code: str) -> list[str]:
         raise ValueError(f"Disallowed top-level statement in skill library: {type(node).__name__}")
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name.split(".")[0] not in ALLOWED_IMPORTS:
-                    raise ValueError(f"Disallowed import: {alias.name}")
-        elif isinstance(node, ast.ImportFrom):
-            mod = (node.module or "").split(".")[0]
-            if mod not in ALLOWED_IMPORTS:
-                raise ValueError(f"Disallowed import from: {node.module}")
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in ("overlap", "success"):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in ("overlap", "success"):
             raise ValueError(f"Privileged key literal {node.value!r} not allowed in unprivileged skill library")
 
     names, _ = extract_skill_doc(code)
@@ -64,13 +57,10 @@ def load_skill_globals(code: str, gym_env) -> dict:
     """Validate and bind synthesized skill functions against gym_env primitives."""
     names = validate_skill_code(code)
     ns = {
+        "__builtins__": cap_gym.SAFE_BUILTINS,
         "math": math,
         "np": np,
-        "get_ee_pos": gym_env.get_ee_pos,
-        "get_block_pose": gym_env.get_block_pose,
-        "get_goal_pose": gym_env.get_goal_pose,
-        "get_progress": gym_env.get_progress,
-        "move_ee": gym_env.move_ee,
+        **cap_gym.make_safe_primitives(gym_env),
     }
     exec(code, ns)
     return {name: ns[name] for name in names}

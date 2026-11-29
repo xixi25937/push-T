@@ -1,0 +1,62 @@
+[
+  {
+    "iter": 0,
+    "status": "BASELINE",
+    "hypothesis": "Base skill_library.py",
+    "success_count": 11,
+    "total": 20,
+    "mean_overlap": 0.8581,
+    "mean_steps": 555.2,
+    "false_aligned_count": 4,
+    "error_count": 0,
+    "reason": "Initial baseline"
+  },
+  {
+    "iter": 1,
+    "status": "INVALID",
+    "hypothesis": "No # HYPOTHESIS comment provided",
+    "reason": "Validation error: invalid non-printable character U+0080 (<unknown>, line 1)"
+  },
+  {
+    "iter": 2,
+    "status": "INVALID",
+    "hypothesis": "gate aligned on pure-geometry T coverage so 0.89 near-misses are not frozen, and make fine_align close nudges use smaller contact steps plus earlier proj/yaw stops so they clear 0.90 without overshoot",
+    "reason": "Validation error: Disallowed builtin/name: getattr"
+  },
+  {
+    "iter": 3,
+    "status": "KEEP",
+    "hypothesis": "gate aligned on pure-geometry T coverage so 0.89 near-misses are not frozen, and make fine_align close nudges use smaller contact steps plus earlier proj/yaw stops so they clear 0.90 without overshoot",
+    "success_count": 12,
+    "total": 20,
+    "mean_overlap": 0.8599,
+    "mean_steps": 641.1,
+    "false_aligned_count": 1,
+    "error_count": 0,
+    "reason": "KEEP: success 11->12, mean_ov 0.8581->0.8599 (improved=[5, 6, 10, 11, 15, 17, 19], regressed=[2, 3, 7, 9, 12, 20])"
+  },
+  {
+    "iter": 4,
+    "status": "KEEP",
+    "hypothesis": "unfreeze ~3mm poses whose predicted coverage is only ~0.91 so a short nudge can clear 0.90, and track close-range rotation so ~0.12 rad residuals shrink instead of stalling or timing out",
+    "success_count": 14,
+    "total": 20,
+    "mean_overlap": 0.8479,
+    "mean_steps": 683.7,
+    "false_aligned_count": 0,
+    "error_count": 0,
+    "reason": "KEEP: success 12->14, mean_ov 0.8599->0.8479 (improved=[9, 16, 17, 18, 20], regressed=[1, 5, 7, 10, 11, 12])"
+  },
+  {
+    "iter": 5,
+    "status": "REVERT",
+    "hypothesis": "retarget pocket-missing pushes onto the T trailing face so untouched blocks actually move, and stop close yaw strokes from driving a near-goal pose off target so 0.85-0.88 residuals can finish",
+    "success_count": 7,
+    "total": 20,
+    "mean_overlap": 0.7928,
+    "mean_steps": 804.5,
+    "false_aligned_count": 0,
+    "error_count": 0,
+    "reason": "REVERT: success 7/20 < 14/20 (improved=[1, 4, 5, 12, 17], regressed=[3, 6, 8, 9, 11, 14, 15, 16, 18, 19, 20])"
+  }
+]

@@ -9,8 +9,9 @@
 项目坚持 **零先验作弊策略（Zero Hardcoded Strategy）** 与 **严格无特权评测（Strict Unprivileged Evaluation）**：
 - 模型只能看见桌面边界、T 型块几何尺寸与 5 个底层原子原语：
   `get_ee_pos()`, `get_block_pose()`, `get_goal_pose()`, `get_progress()`, `move_ee(x, y, z, ...)`
-- **特权 vs 无特权切换（`02_cap_gym.py`）**：
-  - `privileged=False` 时，`get_progress()` 仅向 Agent 暴露 `{'steps_used': int, 'steps_left': int}`，真实 `overlap` 与 `success` 仅由评测 Harness 后台记录，严禁通过 AST 校验的技能库引用 `'overlap'` 或 `'success'` 字面量。
+- **特权 vs 无特权切换与防作弊沙盒加固（`02_cap_gym.py`, `05_compile_skills.py`）**：
+  - `privileged=False` 时，`get_progress()` 仅向 Agent 暴露 `{'steps_used': int, 'steps_left': int}`，真实 `overlap` 与 `success` 仅由评测 Harness 后台记录。
+  - **AST 事前白名单与运行时隔离**：仅允许导入 `math`/`numpy`，禁用双下划线属性遍历与危险内置函数（`eval`/`exec`/`getattr`/`open` 等），最小化 `SAFE_BUILTINS`，并以闭包封装 5 个原语（防止 `__self__` 反射越权）；无特权模式下 AST 严禁读取或引用 `'overlap'` / `'success'` 字面量。
 - **训练 / 开发 / 盲测数据完全隔离**：
   - `skill_library.py`（v1）：仅由训练种子 `[1, 4, 7, 8, 9]` 的成功轨迹离线蒸馏；
   - 消融验证集：`seeds [11, 12, 16, 18, 19]`；
@@ -37,7 +38,7 @@
 | [03_cap_agent_v7.py](03_cap_agent_v7.py) | **V7**：V6 + 并行集成推理（Parallel Ensembled Reasoning，`K=3` 并发采样 + 聚合器） |
 | [04_batch_eval.py](04_batch_eval.py) | 可断点续跑的多进程批量评测器，分离统计 Code/VDM Token、Cache 命中与单局耗时并生成 Markdown 报告 |
 | [06_evolve_skills.py](06_evolve_skills.py) | **V8 单轮失败反思原型**：基于失败轨迹反思生成 [skill_library_v2.py](skill_library_v2.py)（含 `est_iou` 与多角度可达性回退） |
-| [07_enpire_evolve.py](07_enpire_evolve.py) | **完整 ENPIRE 闭环进化器**（`EN -> PI -> R -> E` + 20 种子开发集 `Keep/Revert` 回归门禁），产出 [skill_library_enpire.py](skill_library_enpire.py) |
+| [07_enpire_evolve.py](07_enpire_evolve.py) | **完整 ENPIRE 闭环进化器**（`EN -> PI -> R -> E` + 20 种子开发集 `Keep/Revert` 回归门禁，对齐真实子技能 Rollout 习惯），产出 [skill_library_enpire.py](skill_library_enpire.py) 与 [skill_library_enpire_grok.py](skill_library_enpire_grok.py) |
 | [reports/](reports/) | 整理后的全套实验对比报告与 ENPIRE 进化台账 |
 
 ---
@@ -102,6 +103,31 @@ export VDM_MODEL="your-vision-model"
 
 - **工程启示**：ENPIRE 版在 `seed 21/22` 上取得更高精度与 **2.2x** 提速，但开发集仅直接 Rollout `align_block_to_goal()` 使得进化修补集中在其内部；当 `deepseek-reasoner` 在盲测 `seed 24/25` 中绕开顶层技能手动组合 `fine_align_block()` 时，因未触发修补而在 `dist=3~5mm` 提前 `FINISH`（`0.8485` / `0.8958`）。评测门禁需覆盖子技能直接调用场景，才能保证进化增益无死角传递。
 
+### E. `grok-4.7` 全链路统一消融、子技能对齐 ENPIRE 与盲测（防作弊沙盒加固后）
+在完成 `02_cap_gym.py` / `05_compile_skills.py` 防作弊沙盒加固与 `07_enpire_evolve.py` 子技能 Rollout 升级（第 2 轮起靠近目标直接调用 `fine_align_block()` 并以 `get_pose_error()["aligned"]` 早停）后，将 **Code Brain 与 VDM 全部切换为 `grok-4.7`** 重跑全套实验（详见 [reports/grok47_ablation_and_enpire.md](reports/grok47_ablation_and_enpire.md)）：
+
+1. **受控消融 `V5 -> V6 -> V7`（未见种子 `11, 12, 16, 18, 19`，`10` 轮 × `200` 步，`error_count = 0`）**：
+
+| 版本 | 配置 | 通过率 | 曾达标 (`ever`) | 平均重合度 | 中位重合度 | 平均轮数 | 代码输出 Tokens | 单局平均耗时 |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **V5** | 多轮 + VDM（无技能库） | `0/5 (0.0%)` | `1/5 (20.0%)` | `0.5062` | `0.3491` | `10.0` | `653,039` | `2006.1s` |
+| **V6** | **V5 + 技能库 `v1`** | **`3/5 (60.0%)`** | `3/5 (60.0%)` | `0.7176` | `0.9164` | **`6.4`** | **`136,410`** (`-4.8x`) | **`568.6s`** (`-3.5x`) |
+| **V7** | **V6 + `K=3` 并行集成** | **`3/5 (60.0%)`** | **`4/5 (80.0%)`** | **`0.7663`** | **`0.9321`** | `7.0` | `776,576` | `1341.3s` |
+
+2. **ENPIRE 闭环进化（`dev seeds 1..20`，纯 `grok-4.7` 隔离演化）**：
+   - 台账：[reports/enpire_dev20_grok47_ledger.json](reports/enpire_dev20_grok47_ledger.json) -> [skill_library_enpire_grok.py](skill_library_enpire_grok.py)。
+   - `iter0 (11/20, 55.0%, ov=0.8581, false_aligned=4)` -> 沙盒拦截 `iter1/iter2`（非代码文本 / `getattr` 越权） -> **`iter3 KEEP (12/20, ov=0.8599, false_aligned=1)`** -> **`iter4 KEEP (14/20, 70.0%, ov=0.8479, false_aligned=0)`** -> 回滚 `iter5 (7/20)`。
+   - 代码 diff 验证改进直接落在 `get_pose_error()`（纯几何 `_tee_iou` + `residual_risk` 门控）和 `fine_align_block()`（短距微步 `1.5-3.5mm`、近距离旋转/平移模式与短退刀）内部。
+
+3. **全新未见盲测（`seeds 21..25`）同场对比**：
+
+| 组别 | 技能库 | 通过率 | 曾达标 (`ever`) | 平均重合度 | 中位重合度 | 平均轮数 | 代码输出 Tokens | 总耗时 |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **V6 Baseline** | [skill_library.py](skill_library.py) (`v1`) | **`4/5 (80.0%)`** | `4/5 (80.0%)` | **`0.9154`** | **`0.9358`** | **`5.8`** | **`148,995`** | **`2766.9s`** |
+| **V8-ENPIRE** | [skill_library_enpire_grok.py](skill_library_enpire_grok.py) (`iter4`) | `3/5 (60.0%)` | **`5/5 (100.0%)`** | `0.7787` | `0.9321` | `7.2` | `250,429` | `4006.3s` |
+
+- **关键发现**：盲测全部 5 颗种子均实际触发了进化后的 `fine_align_block()` 与 `get_pose_error()`；`V8-ENPIRE` 攻克了 V6 `v1` 失败的 `seed 23`（`0.8194 -> 0.9345`），并在 `seed 25` 上仅用 **`2` 轮 / `67.7s` / `1,201` tokens** 完成收敛（相比 V6 `v1` 提速 **16.2x**、省 **52.9x** token）。`V8-ENPIRE` 在全部 5 颗盲测种子上均达到过达标重合度（`seed 21` 第 3 轮峰值 `0.9745`、`seed 22` 第 3 轮峰值 `0.9321`），但在红 T 完全遮挡灰 T 目标时 `grok-4.7(low)` VDM 误报“目标未见 / 重合度未达 0.90”，导致 Code Brain 未采信 `aligned=True` 并继续微推而推偏。
+
 ---
 
 ## 5. 代表性实验输出与可视化演示（`demos/` & `reports/metrics/`）
@@ -119,9 +145,16 @@ export VDM_MODEL="your-vision-model"
 | **全新盲测高光** | V6 技能库 v1 `seed 24` | `deepseek-reasoner` + `claude-haiku-5-5` | **PASS `0.9879`** (`6t`) | <img src="demos/unseen_seed24_v6_0988/before.png" width="140"> | <img src="demos/unseen_seed24_v6_0988/after.png" width="140"> | <img src="demos/unseen_seed24_v6_0988/demo.gif" width="220"><br>[高清 MP4](demos/unseen_seed24_v6_0988/episode.mp4) |
 | **全新盲测高光** | V8-ENPIRE `seed 21` | `deepseek-reasoner` + `claude-haiku-5-5` | **PASS `0.9539`** (`3t`, `107.9s`, **2.2x** 提速) | <img src="demos/unseen_seed21_v8_enpire_3turns/before.png" width="140"> | <img src="demos/unseen_seed21_v8_enpire_3turns/after.png" width="140"> | <img src="demos/unseen_seed21_v8_enpire_3turns/demo.gif" width="220"><br>[高清 MP4](demos/unseen_seed21_v8_enpire_3turns/episode.mp4) |
 | **全新盲测高光** | V8-ENPIRE `seed 22` (`-171.7°`) | `deepseek-reasoner` + `claude-haiku-5-5` | **PASS `0.9552`** (`6t`) | <img src="demos/unseen_seed22_v8_enpire_172deg/before.png" width="140"> | <img src="demos/unseen_seed22_v8_enpire_172deg/after.png" width="140"> | <img src="demos/unseen_seed22_v8_enpire_172deg/demo.gif" width="220"><br>[高清 MP4](demos/unseen_seed22_v8_enpire_172deg/episode.mp4) |
+| **`grok-4.7` 消融对比** | V5 无技能 `seed 12` | `grok-4.7` + `grok-4.7` | FAIL `0.3491` (`10t`, `2338.5s`) | <img src="demos/grok47_seed12_v5_fail/before.png" width="140"> | <img src="demos/grok47_seed12_v5_fail/after.png" width="140"> | <img src="demos/grok47_seed12_v5_fail/demo.gif" width="220"><br>[高清 MP4](demos/grok47_seed12_v5_fail/episode.mp4) |
+| **`grok-4.7` 消融对比** | V6 技能库 v1 `seed 12` | `grok-4.7` + `grok-4.7` | **PASS `1.0000`** (`2t`, `71.6s`, **32.7x** 提速) | <img src="demos/grok47_seed12_v6_perfect/before.png" width="140"> | <img src="demos/grok47_seed12_v6_perfect/after.png" width="140"> | <img src="demos/grok47_seed12_v6_perfect/demo.gif" width="220"><br>[高清 MP4](demos/grok47_seed12_v6_perfect/episode.mp4) |
+| **`grok-4.7` 集成** | V7 `K=3` 并行集成 `seed 11` | `grok-4.7` + `grok-4.7` | **PASS `0.9479`** (`9t`) | <img src="demos/grok47_seed11_v7_ensemble_pass/before.png" width="140"> | <img src="demos/grok47_seed11_v7_ensemble_pass/after.png" width="140"> | <img src="demos/grok47_seed11_v7_ensemble_pass/demo.gif" width="220"><br>[高清 MP4](demos/grok47_seed11_v7_ensemble_pass/episode.mp4) |
+| **`grok-4.7` 盲测攻克** | V6 技能库 v1 `seed 23` | `grok-4.7` + `grok-4.7` | FAIL `0.8194`（T2 提前结束） | <img src="demos/grok47_unseen_seed23_v6_fail/before.png" width="140"> | <img src="demos/grok47_unseen_seed23_v6_fail/after.png" width="140"> | <img src="demos/grok47_unseen_seed23_v6_fail/demo.gif" width="220"><br>[高清 MP4](demos/grok47_unseen_seed23_v6_fail/episode.mp4) |
+| **`grok-4.7` 盲测攻克** | V8-ENPIRE `seed 23` | `grok-4.7` + `grok-4.7` | **PASS `0.9345`** (`4t`) | <img src="demos/grok47_unseen_seed23_v8_enpire_pass/before.png" width="140"> | <img src="demos/grok47_unseen_seed23_v8_enpire_pass/after.png" width="140"> | <img src="demos/grok47_unseen_seed23_v8_enpire_pass/demo.gif" width="220"><br>[高清 MP4](demos/grok47_unseen_seed23_v8_enpire_pass/episode.mp4) |
+| **`grok-4.7` 盲测速通** | V8-ENPIRE `seed 25` | `grok-4.7` + `grok-4.7` | **PASS `0.9442`** (`2t`, `67.7s`, **16.2x** 提速) | <img src="demos/grok47_unseen_seed25_v8_enpire_2turns/before.png" width="140"> | <img src="demos/grok47_unseen_seed25_v8_enpire_2turns/after.png" width="140"> | <img src="demos/grok47_unseen_seed25_v8_enpire_2turns/demo.gif" width="220"><br>[高清 MP4](demos/grok47_unseen_seed25_v8_enpire_2turns/episode.mp4) |
 
 ### 原始汇总指标数据（已脱敏，[reports/metrics/](reports/metrics/)）
-- [v4_privileged_10seeds.json](reports/metrics/v4_privileged_10seeds.json) · [v5_no_skills_5seeds.json](reports/metrics/v5_no_skills_5seeds.json) · [v6_skills_v1_5seeds.json](reports/metrics/v6_skills_v1_5seeds.json) · [v7_ensemble_k3_5seeds.json](reports/metrics/v7_ensemble_k3_5seeds.json) · [v8_evolved_v2_5seeds.json](reports/metrics/v8_evolved_v2_5seeds.json) · [unseen_21_25_v6_v1.json](reports/metrics/unseen_21_25_v6_v1.json) · [unseen_21_25_v8_enpire.json](reports/metrics/unseen_21_25_v8_enpire.json)
+- DeepSeek / Gemini：[v4_privileged_10seeds.json](reports/metrics/v4_privileged_10seeds.json) · [v5_no_skills_5seeds.json](reports/metrics/v5_no_skills_5seeds.json) · [v6_skills_v1_5seeds.json](reports/metrics/v6_skills_v1_5seeds.json) · [v7_ensemble_k3_5seeds.json](reports/metrics/v7_ensemble_k3_5seeds.json) · [v8_evolved_v2_5seeds.json](reports/metrics/v8_evolved_v2_5seeds.json) · [unseen_21_25_v6_v1.json](reports/metrics/unseen_21_25_v6_v1.json) · [unseen_21_25_v8_enpire.json](reports/metrics/unseen_21_25_v8_enpire.json)
+- `grok-4.7` 全链路：[grok47_v5_no_skills_5seeds.json](reports/metrics/grok47_v5_no_skills_5seeds.json) · [grok47_v6_skills_v1_5seeds.json](reports/metrics/grok47_v6_skills_v1_5seeds.json) · [grok47_v7_ensemble_k3_5seeds.json](reports/metrics/grok47_v7_ensemble_k3_5seeds.json) · [grok47_unseen_21_25_v6_v1.json](reports/metrics/grok47_unseen_21_25_v6_v1.json) · [grok47_unseen_21_25_v8_enpire.json](reports/metrics/grok47_unseen_21_25_v8_enpire.json)
 
 ---
 

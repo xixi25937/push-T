@@ -1,3 +1,5 @@
+import ast
+import builtins
 import contextlib
 import io
 import math
@@ -31,6 +33,71 @@ PRIMITIVES_DOC_UNPRIVILEGED = PRIMITIVES_DOC.replace(
     "{'overlap': float, 'success': bool, 'steps_used': int, 'steps_left': int}",
     "{'steps_used': int, 'steps_left': int}",
 )
+
+ALLOWED_IMPORTS = {"math", "numpy"}
+BANNED_NAMES = {
+    "__import__", "eval", "exec", "compile", "open", "getattr", "setattr",
+    "delattr", "globals", "locals", "vars", "dir", "breakpoint", "input",
+    "__builtins__", "type", "object",
+}
+
+
+def _safe_import(name, globals=None, locals=None, fromlist=(), level=0):
+    top = (name or "").split(".")[0]
+    if level != 0 or top not in ALLOWED_IMPORTS:
+        raise ImportError(f"Disallowed import in CaP-Gym sandbox: {name!r}")
+    return builtins.__import__(name, globals, locals, fromlist, level)
+
+
+SAFE_BUILTINS = {
+    "abs": abs, "all": all, "any": any, "bool": bool, "dict": dict,
+    "enumerate": enumerate, "float": float, "int": int, "isinstance": isinstance,
+    "len": len, "list": list, "max": max, "min": min, "pow": pow,
+    "print": print, "range": range, "round": round, "set": set,
+    "sorted": sorted, "str": str, "sum": sum, "tuple": tuple, "zip": zip,
+    "Exception": Exception, "ValueError": ValueError, "RuntimeError": RuntimeError,
+    "KeyError": KeyError, "IndexError": IndexError, "TypeError": TypeError,
+    "ZeroDivisionError": ZeroDivisionError, "__import__": _safe_import,
+}
+
+
+def validate_agent_code(code: str, privileged: bool = False) -> None:
+    """AST pre-check blocking extra simulators, file I/O, reflection, and unprivileged oracle probing."""
+    tree = ast.parse(code)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.split(".")[0] not in ALLOWED_IMPORTS:
+                    raise ValueError(f"Disallowed import: {alias.name}")
+        elif isinstance(node, ast.ImportFrom):
+            mod = (node.module or "").split(".")[0]
+            if node.level != 0 or mod not in ALLOWED_IMPORTS:
+                raise ValueError(f"Disallowed import from: {node.module}")
+        elif isinstance(node, ast.Name) and node.id in BANNED_NAMES:
+            raise ValueError(f"Disallowed builtin/name: {node.id}")
+        elif isinstance(node, ast.Attribute) and node.attr.startswith("__"):
+            raise ValueError(f"Disallowed dunder attribute access: {node.attr}")
+        elif not privileged:
+            if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
+                if node.slice.value in ("overlap", "success"):
+                    raise ValueError(f"Privileged key subscript {node.slice.value!r} disallowed in unprivileged mode")
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get":
+                args_to_check = list(node.args[:1]) + [kw.value for kw in node.keywords if kw.arg == "key"]
+                if any(isinstance(a, ast.Constant) and a.value in ("overlap", "success") for a in args_to_check):
+                    raise ValueError("Privileged key .get() disallowed in unprivileged mode")
+
+
+def make_safe_primitives(gym_env) -> dict:
+    """Wrap primitive methods in plain closures so agent code cannot traverse __self__."""
+    return {
+        "get_ee_pos": lambda: gym_env.get_ee_pos(),
+        "get_block_pose": lambda: gym_env.get_block_pose(),
+        "get_goal_pose": lambda: gym_env.get_goal_pose(),
+        "get_progress": lambda: gym_env.get_progress(),
+        "move_ee": lambda x, y, z, tol=0.005, max_steps=40, speed=1.0: gym_env.move_ee(
+            x, y, z, tol=tol, max_steps=max_steps, speed=speed
+        ),
+    }
 
 
 class PushTCaPGym:
@@ -163,20 +230,17 @@ class PushTCaPGym:
         self._recording = True
 
         ns = {
+            "__builtins__": SAFE_BUILTINS,
             "math": math,
             "np": np,
-            "get_ee_pos": self.get_ee_pos,
-            "get_block_pose": self.get_block_pose,
-            "get_goal_pose": self.get_goal_pose,
-            "get_progress": self.get_progress,
-            "move_ee": self.move_ee,
+            **make_safe_primitives(self),
         }
         if extra_globals:
             ns.update(extra_globals)
         buf, ok, error = io.StringIO(), True, None
         try:
+            validate_agent_code(code, privileged=self.privileged)
             with contextlib.redirect_stdout(buf):
-                # shortcut: raw exec without import/wall-clock sandbox; harden before unattended runs
                 exec(code, ns)
         except Exception:
             ok = False
