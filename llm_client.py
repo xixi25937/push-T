@@ -86,11 +86,14 @@ def _post_stream(
                     retryable = resp.status_code == 429 or resp.status_code >= 500 or (
                         resp.status_code == 400 and "请求无效" in resp.text
                     )
+                    blocked = resp.status_code == 403 or any(
+                        tok in resp.text.lower() for tok in ("access denied", "forbidden", "waf", "guard")
+                    )
                     err = RuntimeError(f"{label} HTTP {resp.status_code}: {resp.text[:300]}")
-                    if not retryable or attempt >= 2:
+                    if not retryable or blocked or attempt >= len(backoffs):
                         print(" failed", flush=True)
                         raise err
-                    time.sleep(2 * (attempt + 1))
+                    time.sleep(backoffs[attempt])
                     continue
 
                 stream_started = True
@@ -131,7 +134,7 @@ def _post_stream(
                         if ev.get("choices"):
                             chunks.append((ev["choices"][0].get("delta") or {}).get("content") or "")
                 text = "".join(chunks)
-                if log_prefix == "vdm" and not text.strip() and attempt < 2:
+                if not text.strip() and attempt < (2 if log_prefix == "vdm" else 1):
                     time.sleep(2 * (attempt + 1))
                     continue
                 cache_str = f", cache={cache_tok}" if cache_tok else ""
@@ -139,12 +142,12 @@ def _post_stream(
                     print(f"\n[{log_prefix}] {tag} done (in={in_tok}{cache_str}, out={out_tok}, {time.monotonic() - t0:.1f}s)", flush=True)
                 return text
         except requests.RequestException as exc:
-            # Retry pre-response handshake/connect drops (zero double-billing risk); never retry long llm streams mid-stream.
             if not stream_started and attempt < len(backoffs):
                 time.sleep(backoffs[attempt])
                 continue
-            if log_prefix == "vdm" and attempt < 2:
-                time.sleep(2 * (attempt + 1))
+            if attempt < len(backoffs):
+                print(" retry", flush=True)
+                time.sleep(backoffs[attempt])
                 continue
             print(" aborted", flush=True)
             raise RuntimeError(f"{label} request failed: {exc}") from exc
@@ -210,7 +213,8 @@ def chat_vision(prompt, images, model=None, system=None, max_tokens=1024, timeou
     """Send a text prompt plus one or more images to a VLM and return text."""
     _, _, _, vdm_model = _get_config()
     chosen_vdm = model or vdm_model
-    vdm_eff = "" if chosen_vdm.lower().startswith(("claude", "gemini")) else "low"
+    default_vdm_eff = "" if chosen_vdm.lower().startswith(("claude", "gemini")) else "low"
+    vdm_eff = os.environ.get("VDM_THINKING_EFFORT", default_vdm_eff).strip().lower()
     vdm_base = os.environ.get("VDM_BASE_URL", "").rstrip("/") or None
     vdm_key = os.environ.get("VDM_API_KEY") or None
     imgs = list(images) if isinstance(images, (list, tuple)) else [images]

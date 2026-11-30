@@ -154,7 +154,13 @@ export VDM_MODEL="your-vision-model"
 
 ### 原始汇总指标数据（已脱敏，[reports/metrics/](reports/metrics/)）
 - DeepSeek / Gemini：[v4_privileged_10seeds.json](reports/metrics/v4_privileged_10seeds.json) · [v5_no_skills_5seeds.json](reports/metrics/v5_no_skills_5seeds.json) · [v6_skills_v1_5seeds.json](reports/metrics/v6_skills_v1_5seeds.json) · [v7_ensemble_k3_5seeds.json](reports/metrics/v7_ensemble_k3_5seeds.json) · [v8_evolved_v2_5seeds.json](reports/metrics/v8_evolved_v2_5seeds.json) · [unseen_21_25_v6_v1.json](reports/metrics/unseen_21_25_v6_v1.json) · [unseen_21_25_v8_enpire.json](reports/metrics/unseen_21_25_v8_enpire.json)
-- `grok-4.7` 全链路：[grok47_v5_no_skills_5seeds.json](reports/metrics/grok47_v5_no_skills_5seeds.json) · [grok47_v6_skills_v1_5seeds.json](reports/metrics/grok47_v6_skills_v1_5seeds.json) · [grok47_v7_ensemble_k3_5seeds.json](reports/metrics/grok47_v7_ensemble_k3_5seeds.json) · [grok47_unseen_21_25_v6_v1.json](reports/metrics/grok47_unseen_21_25_v6_v1.json) · [grok47_unseen_21_25_v8_enpire.json](reports/metrics/grok47_unseen_21_25_v8_enpire.json)
+- `grok-4.7` 全链路（Phase 1，`medium/low`）：[grok47_v5_no_skills_5seeds.json](reports/metrics/grok47_v5_no_skills_5seeds.json) · [grok47_v6_skills_v1_5seeds.json](reports/metrics/grok47_v6_skills_v1_5seeds.json) · [grok47_v7_ensemble_k3_5seeds.json](reports/metrics/grok47_v7_ensemble_k3_5seeds.json) · [grok47_unseen_21_25_v6_v1.json](reports/metrics/grok47_unseen_21_25_v6_v1.json) · [grok47_unseen_21_25_v8_enpire.json](reports/metrics/grok47_unseen_21_25_v8_enpire.json)
+- **`grok-4.7` Phase 2 大规模 50-Seed 盲测（`Code=high / VDM=high`，`seeds 10..59`，`error_count = 0`）**：
+  - 完整报告与 50-Seed 全量明细：[grok47_high_50seeds/report.md](grok47_high_50seeds/report.md)
+  - 核心结论（严格未见 `seeds 10..59`，与 `v1` 训练集及 ENPIRE `dev 1..9` 零重叠）：
+    - **V6 (`skill_library.py`)**：`34/50 (68.0%)`（`ever_succeeded 38/50 = 76.0%`，`mean_ov = 0.8379`，均耗时 `719.0s`/seed，中位 `398.7s`）
+    - **V8-ENPIRE ([skill_library_enpire_grok_high_dev1_9.py](grok47_high_50seeds/skill_library_enpire_grok_high_dev1_9.py))**：**`35/50 (70.0%)`**（`ever_succeeded 40/50 = 80.0%`，`mean_ov = 0.8737` `+0.0358`，成功样本均轮数 `3.91` vs `4.38`，均耗时 `952.4s`/seed，中位 `477.8s`；15 例失败中有 7 例落在 `0.8958–0.8982` 极窄边界）
+  - 脱敏指标与台账：[v6_50seeds.json](grok47_high_50seeds/metrics/v6_50seeds.json) · [v8_enpire_50seeds.json](grok47_high_50seeds/metrics/v8_enpire_50seeds.json) · [enpire_dev1_9_ledger.json](grok47_high_50seeds/enpire_dev1_9_ledger.json) · [代表案例 demos/](grok47_high_50seeds/demos/)
 
 ---
 

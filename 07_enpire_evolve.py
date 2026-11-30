@@ -212,23 +212,33 @@ def run_enpire(
 ) -> list[dict]:
     """Run closed-loop ENPIRE evolution with Keep/Revert selection over dev_seeds."""
     run_dir.mkdir(parents=True, exist_ok=True)
-    best_code = base_path.read_text(encoding="utf-8")
-    (run_dir / "iter0_baseline.py").write_text(best_code, encoding="utf-8")
-    best_eval = evaluate_skill_library(best_code, dev_seeds, max_turns=max_turns, steps_per_turn=steps_per_turn, strict_defaults=False)
-    (run_dir / "iter0_eval.json").write_text(json.dumps(best_eval, indent=2), encoding="utf-8")
-    print(f"[enpire iter0] {format_scoreboard(best_eval).splitlines()[0]}")
+    ledger_path = run_dir / "ledger.json"
+    if ledger_path.exists() and (run_dir / "iter0_eval.json").exists():
+        ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+        kept_it = max((e["iter"] for e in ledger if e.get("status") in ("BASELINE", "KEEP")), default=0)
+        best_code = out_path.read_text(encoding="utf-8") if out_path.exists() else base_path.read_text(encoding="utf-8")
+        best_eval = json.loads((run_dir / f"iter{kept_it}_eval.json").read_text(encoding="utf-8"))
+        start_iter = max((e["iter"] for e in ledger), default=0) + 1
+        print(f"[enpire resume] from iter {start_iter} (best=iter{kept_it}, succ={best_eval['success_count']}/{best_eval['total']})")
+    else:
+        best_code = base_path.read_text(encoding="utf-8")
+        (run_dir / "iter0_baseline.py").write_text(best_code, encoding="utf-8")
+        best_eval = evaluate_skill_library(best_code, dev_seeds, max_turns=max_turns, steps_per_turn=steps_per_turn, strict_defaults=False)
+        (run_dir / "iter0_eval.json").write_text(json.dumps(best_eval, indent=2), encoding="utf-8")
+        print(f"[enpire iter0] {format_scoreboard(best_eval).splitlines()[0]}")
 
-    ledger = [{
-        "iter": 0, "status": "BASELINE", "hypothesis": f"Base {base_path.name}",
-        "success_count": best_eval["success_count"], "total": best_eval["total"],
-        "mean_overlap": best_eval["mean_overlap"], "mean_steps": best_eval["mean_steps"],
-        "false_aligned_count": best_eval["false_aligned_count"], "error_count": best_eval["error_count"],
-        "reason": "Initial baseline",
-    }]
-    (run_dir / "ledger.json").write_text(json.dumps(ledger, indent=2), encoding="utf-8")
-    out_path.write_text(best_code.rstrip() + "\n", encoding="utf-8")
+        ledger = [{
+            "iter": 0, "status": "BASELINE", "hypothesis": f"Base {base_path.name}",
+            "success_count": best_eval["success_count"], "total": best_eval["total"],
+            "mean_overlap": best_eval["mean_overlap"], "mean_steps": best_eval["mean_steps"],
+            "false_aligned_count": best_eval["false_aligned_count"], "error_count": best_eval["error_count"],
+            "reason": "Initial baseline",
+        }]
+        ledger_path.write_text(json.dumps(ledger, indent=2), encoding="utf-8")
+        out_path.write_text(best_code.rstrip() + "\n", encoding="utf-8")
+        start_iter = 1
 
-    for it in range(1, iters + 1):
+    for it in range(start_iter, iters + 1):
         if best_eval["success_count"] == len(dev_seeds) and best_eval["mean_overlap"] >= 0.96:
             print(f"[enpire] Early stop at iter {it-1}: 100% pass & mean_ov >= 0.96")
             break
@@ -261,7 +271,14 @@ def run_enpire(
             f"## Evolution Ledger (learn from prior KEEP/REVERT outcomes)\n{hist_txt}\n\n"
             f"## Current Best Skill Library\n```python\n{best_code.strip()}\n```"
         )
-        reply = chat([{"role": "user", "content": prompt}], system=ENPIRE_SYSTEM, max_tokens=32768)
+        try:
+            reply = chat([{"role": "user", "content": prompt}], system=ENPIRE_SYSTEM, max_tokens=32768)
+        except RuntimeError as exc:
+            if "HTTP 403" in str(exc) or any(tok in str(exc).lower() for tok in ("forbidden", "waf", "guard")):
+                raise
+            print(f"[enpire iter{it}] stream retry after: {exc}")
+            time.sleep(10)
+            reply = chat([{"role": "user", "content": prompt}], system=ENPIRE_SYSTEM, max_tokens=32768)
         cand_code = cap_v1.extract_code(reply)
         hyp = _extract_hypothesis(cand_code)
         (run_dir / f"iter{it}_candidate.py").write_text(cand_code.rstrip() + "\n", encoding="utf-8")
